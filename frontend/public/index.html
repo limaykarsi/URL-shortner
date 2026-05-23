@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Design Project — URL Shortener</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* ── RESET & VARS ─────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0a;
+      --surface: #111111;
+      --surface2: #1a1a1a;
+      --border: #2a2a2a;
+      --accent: #00e5ff;
+      --accent2: #ff3c6e;
+      --green: #00ff9d;
+      --yellow: #ffe566;
+      --text: #f0f0f0;
+      --muted: #666;
+      --font-display: 'Bebas Neue', sans-serif;
+      --font-mono: 'Space Mono', monospace;
+      --font-body: 'DM Sans', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── GRID BACKGROUND ──────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── HEADER ──────────────────────────── */
+    header {
+      position: relative;
+      z-index: 10;
+      padding: 28px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      font-family: var(--font-display);
+      font-size: 2rem;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-shadow: 0 0 30px rgba(0,229,255,.4);
+    }
+
+    .logo span { color: var(--accent2); }
+
+    .pill-badge {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: 100px;
+      color: var(--muted);
+      letter-spacing: 1px;
+    }
+
+    /* ── HERO ────────────────────────────── */
+    .hero {
+      position: relative;
+      z-index: 10;
+      padding: 64px 40px 32px;
+      text-align: center;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(3.5rem, 8vw, 7rem);
+      letter-spacing: 6px;
+      line-height: 1;
+      background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 16px;
+    }
+
+    .hero-sub {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      display: flex;
+      gap: 24px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .hero-sub span { color: var(--green); }
+
+    /* ── MAIN LAYOUT ─────────────────────── */
+    main {
+      position: relative;
+      z-index: 10;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 768px) {
+      main { grid-template-columns: 1fr; }
+      header { padding: 20px; }
+      .hero { padding: 40px 20px 20px; }
+    }
+
+    /* ── CARDS ───────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color .3s;
+    }
+
+    .card:hover { border-color: #444; }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0;
+      transition: opacity .3s;
+    }
+
+    .card:hover::before { opacity: 1; }
+
+    .card-full { grid-column: 1 / -1; }
+
+    .card-label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-label::before {
+      content: '';
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+    }
+
+    /* ── FORM ────────────────────────────── */
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .input-row input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text);
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+    }
+
+    .input-row input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,229,255,.1);
+    }
+
+    .input-row input::placeholder { color: #444; }
+
+    .btn {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      padding: 14px 24px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform .15s, box-shadow .15s, background .15s;
+      white-space: nowrap;
+      letter-spacing: 1px;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(0,229,255,.3);
+    }
+
+    .btn:active { transform: translateY(0); }
+
+    .btn-red { background: var(--accent2); }
+    .btn-red:hover { box-shadow: 0 6px 20px rgba(255,60,110,.3); }
+
+    /* ── RESULT BOX ──────────────────────── */
+    .result-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      word-break: break-all;
+      margin-top: 12px;
+    }
+
+    .result-box.visible { display: flex; }
+
+    .result-url { color: var(--green); flex: 1; }
+
+    .copy-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      cursor: pointer;
+      transition: border-color .2s, color .2s;
+      flex-shrink: 0;
+    }
+
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── RATE LIMIT VISUALIZER ───────────── */
+    .rl-bar-wrap {
+      background: var(--surface2);
+      border-radius: 6px;
+      height: 8px;
+      overflow: hidden;
+      margin: 12px 0;
+    }
+
+    .rl-bar {
+      height: 100%;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--green), var(--accent));
+      transition: width .5s cubic-bezier(.4,0,.2,1), background .3s;
+    }
+
+    .rl-bar.danger { background: linear-gradient(90deg, var(--yellow), var(--accent2)); }
+
+    .rl-stats {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+    }
+
+    .rl-stats b { color: var(--text); }
+
+    /* ── ARCHITECTURE DIAGRAM ────────────── */
+    .arch-diagram {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      flex-wrap: wrap;
+      padding: 16px 0;
+      overflow-x: auto;
+    }
+
+    .arch-node {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 18px;
+      text-align: center;
+      min-width: 100px;
+      flex-shrink: 0;
+    }
+
+    .arch-node .node-icon { font-size: 1.4rem; margin-bottom: 4px; }
+
+    .arch-node .node-label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .arch-node .node-name {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .arch-arrow {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      color: var(--accent);
+      padding: 0 6px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .arch-arrow span { color: var(--muted); font-size: 0.55rem; }
+
+    /* ── STATS TABLE ─────────────────────── */
+    .stats-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+
+    .stats-table th {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      text-align: left;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stats-table td {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 10px 0;
+      border-bottom: 1px solid #1a1a1a;
+      vertical-align: middle;
+    }
+
+    .stats-table tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 100px;
+      font-size: 0.6rem;
+      font-family: var(--font-mono);
+    }
+
+    .badge-green { background: rgba(0,255,157,.1); color: var(--green); }
+    .badge-blue { background: rgba(0,229,255,.1); color: var(--accent); }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+    }
+
+    /* ── TOAST ───────────────────────────── */
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 20px;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text);
+      z-index: 1000;
+      transform: translateY(80px);
+      opacity: 0;
+      transition: transform .3s, opacity .3s;
+      max-width: 320px;
+    }
+
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.error { border-color: var(--accent2); color: var(--accent2); }
+    .toast.success { border-color: var(--green); color: var(--green); }
+
+    /* ── METRICS ROW ─────────────────────── */
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .metric-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .metric-value {
+      font-family: var(--font-display);
+      font-size: 2rem;
+      letter-spacing: 2px;
+      color: var(--accent);
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+
+    .metric-label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ── ANIM ────────────────────────────── */
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .card { animation: fadeInUp .5s ease both; }
+    .card:nth-child(1) { animation-delay: .1s; }
+    .card:nth-child(2) { animation-delay: .2s; }
+    .card:nth-child(3) { animation-delay: .3s; }
+    .card:nth-child(4) { animation-delay: .4s; }
+
+    /* ── REFRESH BTN ─────────────────────── */
+    .refresh-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color .2s, color .2s;
+      margin-left: auto;
+    }
+
+    .refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .card-header { display: flex; align-items: center; }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">SYS.<span>DESIGN</span></div>
+    <div class="pill-badge">v1.0.0 — MINI PROJECT</div>
+  </header>
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-title">URL SHORTENER</div>
+    <div class="hero-sub">
+      <span>✓</span> URL Shortener &nbsp;
+      <span>✓</span> Rate Limiter &nbsp;
+      <span>✓</span> Scalable Backend &nbsp;
+      <span>→</span> Architecture Thinking
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <main>
+
+    <!-- SHORTEN CARD -->
+    <div class="card">
+      <div class="card-label">URL Shortener</div>
+      <div class="input-row">
+        <input type="url" id="urlInput" placeholder="https://example.com/very/long/url" />
+        <button class="btn" onclick="shortenUrl()">SHORTEN</button>
+      </div>
+      <div class="result-box" id="resultBox">
+        <span class="result-url" id="resultUrl"></span>
+        <button class="copy-btn" onclick="copyUrl()">COPY</button>
+      </div>
+    </div>
+
+    <!-- RATE LIMITER CARD -->
+    <div class="card">
+      <div class="card-label">Rate Limiter — Fixed Window</div>
+      <div class="rl-bar-wrap">
+        <div class="rl-bar" id="rlBar" style="width: 100%"></div>
+      </div>
+      <div class="rl-stats">
+        <div>Requests: <b id="rlUsed">0</b> / <b id="rlLimit">10</b></div>
+        <div>Resets in: <b id="rlReset">—</b>s</div>
+      </div>
+      <div style="margin-top: 16px; font-family: var(--font-mono); font-size: 0.65rem; color: var(--muted); line-height: 1.8;">
+        Algorithm: <span style="color: var(--accent)">Fixed Window Counter</span><br>
+        Window: <span style="color: var(--text)">60 seconds</span><br>
+        Limit: <span style="color: var(--text)">10 req / window / IP</span><br>
+        Storage: <span style="color: var(--text)">In-memory HashMap</span>
+      </div>
+    </div>
+
+    <!-- ARCHITECTURE CARD -->
+    <div class="card card-full">
+      <div class="card-label">System Architecture</div>
+      <div class="arch-diagram">
+        <div class="arch-node">
+          <div class="node-icon">🌐</div>
+          <div class="node-label">Client</div>
+          <div class="node-name">Browser</div>
+        </div>
+        <div class="arch-arrow">→<br><span>HTTP</span></div>
+        <div class="arch-node">
+          <div class="node-icon">🛡️</div>
+          <div class="node-label">Layer 1</div>
+          <div class="node-name">Rate Limiter</div>
+        </div>
+        <div class="arch-arrow">→<br><span>Pass</span></div>
+        <div class="arch-node">
+          <div class="node-icon">⚙️</div>
+          <div class="node-label">Layer 2</div>
+          <div class="node-name">API Server</div>
+        </div>
+        <div class="arch-arrow">→<br><span>R/W</span></div>
+        <div class="arch-node">
+          <div class="node-icon">🗄️</div>
+          <div class="node-label">Layer 3</div>
+          <div class="node-name">URL Store</div>
+        </div>
+        <div class="arch-arrow">→<br><span>302</span></div>
+        <div class="arch-node">
+          <div class="node-icon">🎯</div>
+          <div class="node-label">Destination</div>
+          <div class="node-name">Long URL</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- METRICS CARD -->
+    <div class="card">
+      <div class="card-label">Live Metrics</div>
+      <div class="metrics-row">
+        <div class="metric-box">
+          <div class="metric-value" id="metricUrls">0</div>
+          <div class="metric-label">URLs</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-value" id="metricClicks">0</div>
+          <div class="metric-label">Clicks</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-value" id="metricUptime">0s</div>
+          <div class="metric-label">Uptime</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STATS TABLE CARD -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-label">URL Registry</div>
+        <button class="refresh-btn" onclick="loadStats()">↻ REFRESH</button>
+      </div>
+      <div id="statsContainer">
+        <div class="empty-state">No URLs shortened yet.</div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const API = "http://localhost:3000";
+    let rlData = { used: 0, limit: 10, resetIn: 60 };
+
+    // ── SHORTEN ──────────────────────────────
+    async function shortenUrl() {
+      const input = document.getElementById("urlInput");
+      const url = input.value.trim();
+      if (!url) return showToast("Please enter a URL", "error");
+
+      try {
+        const res = await fetch(`${API}/shorten`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+
+        const data = await res.json();
+
+        if (res.status === 429) {
+          showToast(`Rate limit hit! Retry in ${data.retryAfterSeconds}s`, "error");
+          updateRateLimit(0, rlData.limit, data.retryAfterSeconds);
+          return;
+        }
+
+        if (!res.ok) {
+          showToast(data.error || "Error shortening URL", "error");
+          return;
+        }
+
+        const box = document.getElementById("resultBox");
+        const urlEl = document.getElementById("resultUrl");
+        urlEl.textContent = data.shortUrl;
+        box.classList.add("visible");
+
+        const rl = data.rateLimit;
+        updateRateLimit(rl ? rlData.limit - rl.remaining : rlData.used + 1, rlData.limit, rl?.resetIn);
+
+        showToast(data.existing ? "Existing short URL retrieved!" : "URL shortened!", "success");
+        loadStats();
+      } catch (e) {
+        showToast("Cannot connect to backend. Is the server running?", "error");
+      }
+    }
+
+    // ── COPY ─────────────────────────────────
+    async function copyUrl() {
+      const url = document.getElementById("resultUrl").textContent;
+      await navigator.clipboard.writeText(url).catch(() => {});
+      showToast("Copied to clipboard!", "success");
+    }
+
+    // ── RATE LIMIT UI ─────────────────────────
+    function updateRateLimit(used, limit, resetIn) {
+      rlData = { used, limit, resetIn };
+      const pct = ((limit - used) / limit) * 100;
+      const bar = document.getElementById("rlBar");
+      bar.style.width = pct + "%";
+      bar.className = "rl-bar" + (pct < 30 ? " danger" : "");
+      document.getElementById("rlUsed").textContent = used;
+      document.getElementById("rlLimit").textContent = limit;
+      document.getElementById("rlReset").textContent = resetIn ? Math.ceil(resetIn) : "—";
+    }
+
+    // ── STATS ─────────────────────────────────
+    async function loadStats() {
+      try {
+        const [statsRes, healthRes] = await Promise.all([
+          fetch(`${API}/stats`),
+          fetch(`${API}/health`),
+        ]);
+
+        const stats = await statsRes.json();
+        const health = await healthRes.json();
+
+        document.getElementById("metricUrls").textContent = stats.totalUrls;
+        document.getElementById("metricClicks").textContent = stats.totalClicks;
+        document.getElementById("metricUptime").textContent = formatUptime(health.uptime);
+
+        renderTable(stats.urls || []);
+      } catch {
+        document.getElementById("statsContainer").innerHTML =
+          `<div class="empty-state" style="color: var(--accent2)">Backend offline — run server.js</div>`;
+      }
+    }
+
+    function renderTable(urls) {
+      const container = document.getElementById("statsContainer");
+      if (!urls.length) {
+        container.innerHTML = `<div class="empty-state">No URLs shortened yet.</div>`;
+        return;
+      }
+      container.innerHTML = `
+        <table class="stats-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Long URL</th>
+              <th>Clicks</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${urls.map(u => `
+              <tr>
+                <td><span class="badge badge-blue">${u.code}</span></td>
+                <td style="color: var(--muted); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${u.longUrl}</td>
+                <td><span class="badge badge-green">${u.clicks}</span></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>`;
+    }
+
+    function formatUptime(s) {
+      if (s < 60) return Math.floor(s) + "s";
+      if (s < 3600) return Math.floor(s / 60) + "m";
+      return Math.floor(s / 3600) + "h";
+    }
+
+    // ── TOAST ─────────────────────────────────
+    function showToast(msg, type = "") {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = "toast show " + type;
+      setTimeout(() => { t.className = "toast"; }, 3000);
+    }
+
+    // ── ENTER KEY ─────────────────────────────
+    document.getElementById("urlInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") shortenUrl();
+    });
+
+    // ── INIT ──────────────────────────────────
+    loadStats();
+    setInterval(loadStats, 10000);
+  </script>
+</body>
+</html>
